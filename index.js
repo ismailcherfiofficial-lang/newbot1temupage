@@ -1,117 +1,116 @@
 // ============================================================
-//  MESSENGER × GEMINI BOT — Main Server
-//  Stack: Node.js + Express + Google Gemini API
+//  MESSENGER × GEMINI BOT — index.js (Clean Rewrite)
+//  Stack: Node.js + Express + Google Gemini 1.5 Flash
 // ============================================================
 
-import express from "express";
-import fetch from "node-fetch";
-import { buildSystemPrompt } from "./systemPrompt.js";
-import { productContext } from "./productContext.js";
+const express = require("express");
+const fetch = require("node-fetch");
+const { buildSystemPrompt } = require("./systemPrompt");
+const { productContext } = require("./productContext");
 
 const app = express();
 app.use(express.json());
 
-// ── ENV VARS (set these in Render / Railway dashboard) ──────
-const {
-  PAGE_ACCESS_TOKEN,   // Facebook Page Access Token
-  VERIFY_TOKEN,        // Any random string you choose
-  GEMINI_API_KEY,      // Google AI Studio API key
-  PORT = 3000,
-} = process.env;
+// ── ENV VARS ─────────────────────────────────────────────────
+const PAGE_ACCESS_TOKEN = (process.env.PAGE_ACCESS_TOKEN || "").replace(/['"]/g, "").trim();
+const VERIFY_TOKEN = (process.env.VERIFY_TOKEN || "").replace(/['"]/g, "").trim();
+const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").replace(/['"]/g, "").trim();
+const PORT = process.env.PORT || 3000;
 
-// In-memory conversation history per user (survives restarts via Map)
-// For production, swap with Redis or a DB
+// ── In-memory conversation history per user ──────────────────
 const conversationHistory = new Map();
-const MAX_HISTORY_TURNS = 10; // Keep last 10 exchanges per user
+const MAX_HISTORY_TURNS = 10;
 
-// ── 1. WEBHOOK VERIFICATION (Facebook handshake) ────────────
+// ── 1. HEALTH CHECK ──────────────────────────────────────────
+app.get("/", (req, res) => {
+  res.status(200).send("Bot is running OK");
+});
+
+// ── 2. WEBHOOK VERIFICATION (GET) ────────────────────────────
 app.get("/webhook", (req, res) => {
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
 
   if (mode === "subscribe" && token === VERIFY_TOKEN) {
-    console.log("✅ Webhook verified by Facebook");
-    res.status(200).send(challenge);
-  } else {
-    console.error("❌ Webhook verification failed");
-    res.sendStatus(403);
+    console.log("Webhook verified by Facebook");
+    return res.status(200).send(challenge);
   }
+
+  console.error("Webhook verification failed - token mismatch");
+  return res.sendStatus(403);
 });
 
-// ── 2. RECEIVE MESSAGES FROM MESSENGER ──────────────────────
-app.post("/webhook", async (req, res) => {
+// ── 3. RECEIVE MESSAGES (POST) ───────────────────────────────
+app.post("/webhook", (req, res) => {
   const body = req.body;
-  if (body.object !== "page") return res.sendStatus(404);
 
-  for (const entry of body.entry) {
-    for (const event of entry.messaging) {
-      if (event.message && !event.message.is_echo) {
-        await handleMessage(event);
-      }
-    }
-  }
-
+  // Respond to Facebook IMMEDIATELY to prevent retries and duplicate messages
   res.status(200).send("EVENT_RECEIVED");
+
+  // Ignore non-page events silently
+  if (body.object !== "page") return;
+
+  body.entry.forEach(function(entry) {
+    const messaging_events = entry.messaging;
+
+    messaging_events.forEach(function(webhook_event) {
+      // Ignore echo messages to prevent infinite loops
+      if (webhook_event.message && webhook_event.message.is_echo) return;
+
+      // Only handle real text messages
+      if (webhook_event.message && webhook_event.message.text) {
+        handleMessage(webhook_event);
+      }
+    });
+  });
 });
 
-// ── 3. CORE MESSAGE HANDLER ──────────────────────────────────
+// ── 4. CORE MESSAGE HANDLER ──────────────────────────────────
 async function handleMessage(event) {
   const senderId = event.sender.id;
   const userMessage = event.message.text || "";
-  const attachments = event.message.attachments || [];
 
-  console.log(`📩 From ${senderId}: ${userMessage}`);
+  console.log("Message from " + senderId + ": " + userMessage);
 
-  // Show typing indicator
   await sendTypingOn(senderId);
 
   try {
-    // Build or retrieve conversation history for this user
     if (!conversationHistory.has(senderId)) {
       conversationHistory.set(senderId, []);
     }
     const history = conversationHistory.get(senderId);
 
-    // Add user's message to history
     history.push({
       role: "user",
-      parts: [{ text: userMessage || "[أرسل مرفق]" }],
+      parts: [{ text: userMessage }],
     });
 
-    // Call Gemini
     const reply = await callGemini(history);
 
-    // Add bot's reply to history
     history.push({
       role: "model",
       parts: [{ text: reply }],
     });
 
-    // Trim history to avoid token overflow
     if (history.length > MAX_HISTORY_TURNS * 2) {
-      history.splice(0, 2); // Remove oldest exchange
+      history.splice(0, 2);
     }
 
-    // Send reply back to Messenger
     await sendMessage(senderId, reply);
 
-    console.log(`📤 Replied to ${senderId}: ${reply.substring(0, 80)}...`);
+    console.log("Reply sent to " + senderId);
   } catch (err) {
-    console.error("❌ Error handling message:", err.message);
-    await sendMessage(
-      senderId,
-      "واش راك! كان فيه مشكل تقني صغير، حاول مرة أخرى 🙏"
-    );
+    console.error("handleMessage error: " + err.message);
+    await sendMessage(senderId, "كان فيه مشكل تقني صغير، حاول مرة أخرى");
   }
 }
 
-// ── 4. CALL GEMINI API ───────────────────────────────────────
+// ── 5. CALL GEMINI 1.5 FLASH ─────────────────────────────────
 async function callGemini(history) {
   const systemPrompt = buildSystemPrompt(productContext);
 
-const cleanKey = (process.env.GEMINI_API_KEY  process.env.GOOGLE_API_KEY  "").replace(/['"]/g, "").trim();
-  const url = https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${cleanKey};
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey;
 
   const payload = {
     system_instruction: {
@@ -119,8 +118,8 @@ const cleanKey = (process.env.GEMINI_API_KEY  process.env.GOOGLE_API_KEY  "").re
     },
     contents: history,
     generationConfig: {
-      temperature: 0.85,       // Slightly creative but focused
-      maxOutputTokens: 400,    // Keep replies concise for chat
+      temperature: 0.85,
+      maxOutputTokens: 400,
       topP: 0.9,
     },
     safetySettings: [
@@ -137,39 +136,46 @@ const cleanKey = (process.env.GEMINI_API_KEY  process.env.GOOGLE_API_KEY  "").re
 
   if (!response.ok) {
     const errBody = await response.text();
-    throw new Error(`Gemini API error ${response.status}: ${errBody}`);
+    throw new Error("Gemini API error " + response.status + ": " + errBody);
   }
 
   const data = await response.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+  const text =
+    data &&
+    data.candidates &&
+    data.candidates[0] &&
+    data.candidates[0].content &&
+    data.candidates[0].content.parts &&
+    data.candidates[0].content.parts[0] &&
+    data.candidates[0].content.parts[0].text;
 
   if (!text) throw new Error("Empty response from Gemini");
   return text.trim();
 }
 
-// ── 5. SEND TEXT MESSAGE TO MESSENGER ───────────────────────
+// ── 6. SEND TEXT MESSAGE ─────────────────────────────────────
 async function sendMessage(recipientId, text) {
-  // Messenger has a 2000-char limit per bubble; split if needed
   const chunks = splitMessage(text, 1900);
-  for (const chunk of chunks) {
-    await sendRaw(recipientId, { text: chunk });
-    if (chunks.length > 1) await sleep(400); // slight delay between bubbles
+  for (let i = 0; i < chunks.length; i++) {
+    await sendRaw(recipientId, { text: chunks[i] });
+    if (chunks.length > 1) await sleep(400);
   }
 }
 
-// ── 6. SEND TYPING INDICATOR ────────────────────────────────
+// ── 7. SEND TYPING INDICATOR ─────────────────────────────────
 async function sendTypingOn(recipientId) {
   await sendRaw(recipientId, null, "typing_on");
 }
 
-// ── 7. LOW-LEVEL MESSENGER API CALL ─────────────────────────
-async function sendRaw(recipientId, message, senderAction = null) {
+// ── 8. LOW-LEVEL MESSENGER API CALL ──────────────────────────
+async function sendRaw(recipientId, message, senderAction) {
   const body = { recipient: { id: recipientId } };
   if (senderAction) body.sender_action = senderAction;
   if (message) body.message = message;
 
   const response = await fetch(
-    `https://graph.facebook.com/v19.0/me/messages?access_token=${PAGE_ACCESS_TOKEN}`,
+    "https://graph.facebook.com/v19.0/me/messages?access_token=" + PAGE_ACCESS_TOKEN,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -179,11 +185,11 @@ async function sendRaw(recipientId, message, senderAction = null) {
 
   if (!response.ok) {
     const err = await response.text();
-    console.error("❌ Messenger send error:", err);
+    console.error("Messenger send error: " + err);
   }
 }
 
-// ── HELPERS ──────────────────────────────────────────────────
+// ── HELPERS ───────────────────────────────────────────────────
 function splitMessage(text, maxLen) {
   if (text.length <= maxLen) return [text];
   const chunks = [];
@@ -196,11 +202,12 @@ function splitMessage(text, maxLen) {
 }
 
 function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
+  return new Promise(function(resolve) {
+    setTimeout(resolve, ms);
+  });
 }
 
-// ── START SERVER ─────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`🚀 Bot server running on port ${PORT}`);
-  console.log(`📡 Webhook URL: https://YOUR-APP.onrender.com/webhook`);
+// ── START SERVER ──────────────────────────────────────────────
+app.listen(PORT, function() {
+  console.log("Bot server running on port " + PORT);
 });
