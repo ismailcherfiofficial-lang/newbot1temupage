@@ -16,7 +16,7 @@ export const productContext = {
       description:
         "شنطة حزام مخفية تتربط على الخصر، مصنوعة من قماش مقاوم للماء. تخبي فيها تيليفونك، فلوسك، وبطاقتك بأمان تام. ما تبانش من برا — مثالية للسفر، السوق، والزحمة.",
       price: "1600 دج",
-      colors: ["أسود", "رمادي", "بيج","أزرق"],
+      colors: ["أسود", "رمادي", "بيج", "أزرق"],
       keyFeatures: [
         "قماش مقاوم للماء والخدوش",
         "سحاب مخفي مقاوم للسرقة",
@@ -30,7 +30,7 @@ export const productContext = {
   // ── PRICING & PAYMENT ─────────────────────────────────────
   pricing: {
     standardPrice: "1600 دج",
-paymentMethod: "دفع عند الاستلام — Tkhalless ki telhak",
+    paymentMethod: "دفع عند الاستلام — Tkhalless ki telhak",
     shipping: {
       north: {
         home: 600,
@@ -47,7 +47,7 @@ paymentMethod: "دفع عند الاستلام — Tkhalless ki telhak",
     },
     shippingCarriers: ["ZR Express", "48h Express"],
     deliveryTime: "24 إلى 48 ساعة",
-  },    paymentMethods: ["دفع عند الاستلام (Cash on Delivery)"],
+    paymentMethods: ["دفع عند الاستلام (Cash on Delivery)"],
     noCardNeeded: true,
   },
 
@@ -86,4 +86,3 @@ paymentMethod: "دفع عند الاستلام — Tkhalless ki telhak",
   // The bot's #1 mission: collect this info to confirm an order
   orderFields: ["الاسم الكامل", "العنوان الكامل", "رقم الهاتف", "اللون", "القياس"],
 };
-
