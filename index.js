@@ -110,7 +110,7 @@ async function handleMessage(event) {
 async function callGemini(history) {
   const systemPrompt = buildSystemPrompt(productContext);
 
-  const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" + apiKey;
+const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=" + apiKey;
 
   const payload = {
     system_instruction: {
