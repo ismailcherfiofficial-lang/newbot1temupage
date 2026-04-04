@@ -86,26 +86,26 @@ async function handleMessage(event) {
       parts: [{ text: userMessage }],
     });
 
+    // استدعاء Gemini وانتظار الرد
     const reply = await callGemini(history);
 
-    history.push({
-      role: "model",
-      parts: [{ text: reply }],
-    });
-
-    if (history.length > MAX_HISTORY_TURNS * 2) {
-      history.splice(0, 2);
+    // التأكد من أن الرد ليس فارغاً أو غير معرف قبل استخدامه
+    if (reply && typeof reply === 'string') {
+      history.push({
+        role: "model",
+        parts: [{ text: reply }],
+      });
+      await sendMessage(senderId, reply);
+    } else {
+      // في حال حدث خطأ في الرد، نرسل رسالة بديلة ولا نضيفها للتاريخ لكي لا يتوقف البوت
+      await sendMessage(senderId, "واش راك خويا؟ ما فهمتكش مليح، تقدر تعاود؟");
     }
 
-    await sendMessage(senderId, reply);
-
-    console.log("Reply sent to " + senderId);
-  } catch (err) {
-    console.error("handleMessage error: " + err.message);
-    await sendMessage(senderId, "كان فيه مشكل تقني صغير، حاول مرة أخرى");
+  } catch (error) {
+    console.error("handleMessage error:", error.message);
+    await sendMessage(senderId, "اسمحلي خويا، كاين ضغط صغير، عاود ابعثلي واش كنت تقول.");
   }
 }
-
 // ── 5. CALL GEMINI 1.5 FLASH ─────────────────────────────────
 async function callGemini(history) {
   const systemPrompt = buildSystemPrompt(productContext);
